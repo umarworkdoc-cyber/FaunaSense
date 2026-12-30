@@ -7,6 +7,7 @@ runs_dir: runs/demo
 audio_features: basic
 video_features: basic
 frames_per_clip: 8
+motion_gap_s: 0.08
 sample_rate: 16000
 primary_fusion: fusion_late
 seed: 42

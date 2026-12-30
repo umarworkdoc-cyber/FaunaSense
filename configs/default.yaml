@@ -7,7 +7,8 @@ runs_dir: runs
 
 audio_features: basic      # basic (laptop, no GPU) | ast (pretrained, Colab recommended)
 video_features: basic      # basic (laptop, no GPU) | pose (needs models/dog-pose.pt)
-frames_per_clip: 16
+frames_per_clip: 16         # moments checked in each clip
+motion_gap_s: 0.08          # movement is measured between two frames this many seconds apart
 sample_rate: 16000
 ast_model: MIT/ast-finetuned-audioset-10-10-0.4593
 pose_weights: models/dog-pose.pt

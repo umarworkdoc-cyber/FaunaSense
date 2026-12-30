@@ -11,7 +11,7 @@ import cv2
 import librosa
 import numpy as np
 
-from . import media
+from . import data, media
 
 
 def _stats(m):
@@ -35,11 +35,14 @@ def audio_basic(y, sr):
     ]).astype("float32")
 
 
-def video_basic(frames):
-    """How much moves, where, and in which direction. Background appearance is not used."""
-    gray = [cv2.resize(cv2.cvtColor(f, cv2.COLOR_RGB2GRAY), (160, 120)) for f in frames]
+def video_basic(pairs):
+    """How much moves, where, and in which direction. Background appearance is not used.
+
+    pairs: from media.read_pairs, so every movement is measured over the same length of time.
+    """
     rows = []
-    for a, b in zip(gray, gray[1:]):
+    for pair in pairs:
+        a, b = (cv2.resize(cv2.cvtColor(f, cv2.COLOR_RGB2GRAY), (160, 120)) for f in pair)
         flow = cv2.calcOpticalFlowFarneback(a, b, None, 0.5, 3, 15, 3, 5, 1.2, 0)
         flow -= np.median(flow, axis=(0, 1))          # reduces the effect of hand-held camera shake
         mag, ang = cv2.cartToPolar(flow[..., 0], flow[..., 1])
@@ -51,7 +54,10 @@ def video_basic(frames):
 
 
 def pose_vector(keypoints, boxes):
-    """keypoints: (frames, k, 3) as x, y, confidence, NaN where no dog. boxes: (frames, 4) xyxy."""
+    """keypoints: (frames, k, 3) as x, y, confidence, NaN where no dog. boxes: (frames, 4) xyxy.
+
+    Frames come in pairs (first, second, first, second...) with the same time between the two of a pair.
+    """
     kp, bx = np.asarray(keypoints, float), np.asarray(boxes, float)
     seen = ~np.isnan(bx[:, 0])
     size = np.stack([bx[:, 2] - bx[:, 0], bx[:, 3] - bx[:, 1]], 1)
@@ -62,7 +68,7 @@ def pose_vector(keypoints, boxes):
     # Positions inside the dog's own box, so distance from the camera matters less.
     rel = (kp[..., :2] - bx[:, None, :2]) / np.maximum(size[:, None, :], 1)
     rel = np.where(kp[..., 2:3] > 0.3, rel, np.nan)
-    speed = np.abs(np.diff(rel, axis=0)) if len(rel) > 1 else np.zeros_like(rel)
+    speed = np.abs(rel[1::2] - rel[0::2])
     with np.errstate(all="ignore"):
         import warnings
         with warnings.catch_warnings():
@@ -96,11 +102,11 @@ def _pose(weights):
     return YOLO(weights)
 
 
-def video_pose(frames, weights):
+def video_pose(pairs, weights):
     model = _pose(str(weights))
     k = model.model.model[-1].kpt_shape[0]
     kps, boxes = [], []
-    for frame in frames:
+    for frame in (f for pair in pairs for f in pair):
         r = model(cv2.cvtColor(frame, cv2.COLOR_RGB2BGR), verbose=False)[0]
         if len(r.boxes) == 0:
             kps.append(np.full((k, 3), np.nan))
@@ -114,11 +120,11 @@ def video_pose(frames, weights):
 
 def clip_features(path, cfg):
     y = media.read_audio(path, cfg["sample_rate"])
-    frames = media.read_frames(path, cfg["frames_per_clip"])
+    pairs = media.read_pairs(path, cfg["frames_per_clip"], cfg["motion_gap_s"])
     audio = (audio_ast(y, cfg["sample_rate"], cfg["ast_model"]) if cfg["audio_features"] == "ast"
              else audio_basic(y, cfg["sample_rate"]))
-    video = (video_pose(frames, cfg["pose_weights"]) if cfg["video_features"] == "pose"
-             else video_basic(frames))
+    video = (video_pose(pairs, cfg["pose_weights"]) if cfg["video_features"] == "pose"
+             else video_basic(pairs))
     return audio, video
 
 
@@ -136,7 +142,8 @@ def build(df, cfg):
             print(f"  {i}/{len(df)} clips")
     out = feature_file(cfg)
     out.parent.mkdir(parents=True, exist_ok=True)
-    np.savez(out, clip_id=df["clip_id"].to_numpy(dtype=str), audio=np.array(audio), video=np.array(video))
+    np.savez(out, clip_id=df["clip_id"].to_numpy(dtype=str), source=data.sources(df).to_numpy(dtype=str),
+             audio=np.array(audio), video=np.array(video))
     return out
 
 
@@ -150,4 +157,6 @@ def load(df, cfg):
     if missing:
         raise SystemExit(f"{len(missing)} clips have no features (e.g. {missing[0]}). Run 'features' again.")
     rows = [index[c] for c in df["clip_id"]]
+    if "source" not in z or (z["source"][rows] != data.sources(df).to_numpy(dtype=str)).any():
+        raise SystemExit("Some clips changed after their features were made. Run 'features' again.")
     return z["audio"][rows], z["video"][rows]

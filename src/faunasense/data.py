@@ -1,4 +1,5 @@
 """Read and check the clip table."""
+import json
 import re
 
 import pandas as pd
@@ -7,6 +8,7 @@ COLUMNS = ["clip_id", "dog_id", "session_id", "source_file", "start_s", "end_s",
            "location_id", "recorded_on", "device", "consent_ref", "quality", "notes"]
 REQUIRED = ["clip_id", "dog_id", "session_id", "source_file", "start_s", "end_s", "context",
             "location_id", "consent_ref", "quality"]
+MIN_SECONDS, MAX_SECONDS = 2, 15      # clip length in docs/LABEL_GUIDE.md
 
 
 def read(cfg):
@@ -18,6 +20,22 @@ def usable(df, cfg):
     """Rows for training: a real label and not poor quality."""
     keep = df["context"].isin(cfg["labels"]) & (df["quality"] != "poor")
     return df[keep].reset_index(drop=True)
+
+
+def sources(df):
+    """Which part of which video each clip comes from, e.g. 'D01_S01_01.mp4 12.500-18.000'."""
+    start, end = (pd.to_numeric(df[c], errors="coerce").map("{:.3f}".format) for c in ("start_s", "end_s"))
+    return df["source_file"] + " " + start + "-" + end
+
+
+def cut_log(cfg):
+    """{clip_id: source} for the clip files that exist now. 'cut' writes it, so a changed time is noticed."""
+    path = cfg["clips_dir"] / "cut_log.json"
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def save_cut_log(cfg, log):
+    (cfg["clips_dir"] / "cut_log.json").write_text(json.dumps(log, indent=1), encoding="utf-8")
 
 
 def check(df, cfg, need_clips=True):
@@ -52,9 +70,9 @@ def check(df, cfg, need_clips=True):
     bad = df.loc[~(length > 0), "clip_id"].tolist()
     if bad:
         errors.append(f"end_s must be after start_s: {bad[:5]}")
-    odd = df.loc[(length > 0) & ((length < 2) | (length > 15)), "clip_id"].tolist()
+    odd = df.loc[(length > 0) & ((length < MIN_SECONDS) | (length > MAX_SECONDS)), "clip_id"].tolist()
     if odd:
-        warnings.append(f"{len(odd)} clips are shorter than 2 s or longer than 15 s")
+        warnings.append(f"{len(odd)} clips are shorter than {MIN_SECONDS} s or longer than {MAX_SECONDS} s")
     for session, g in df.assign(s=start, e=end).sort_values("s").groupby("source_file"):
         if (g["s"].iloc[1:].to_numpy() < g["e"].iloc[:-1].to_numpy()).any():
             errors.append(f"overlapping clips in {session}")
@@ -65,6 +83,11 @@ def check(df, cfg, need_clips=True):
         gone = [c for c in df["clip_id"] if not (cfg["clips_dir"] / f"{c}.mp4").exists()]
         if gone:
             errors.append(f"{len(gone)} clip files not found: {gone[:5]}. Run 'cut'.")
+        log = cut_log(cfg)
+        old = [c for c, s in zip(df["clip_id"], sources(df)) if c not in gone and log.get(c) != s]
+        if old:
+            errors.append(f"{len(old)} clip files do not match the times in clips.csv: {old[:5]}. "
+                          "Run 'cut', then 'features'.")
 
     good = usable(df, cfg)
     for label in cfg["labels"]:

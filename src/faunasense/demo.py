@@ -28,7 +28,9 @@ def make(cfg, dogs=6, per_label=3, seconds=2):
                                  location_id=f"L{(d + k) % 3 + 1}", recorded_on="2000-01-01", device="synthetic",
                                  consent_ref="SYNTHETIC", quality="good", notes="fake demo clip"))
     cfg["metadata"].parent.mkdir(parents=True, exist_ok=True)
-    pd.DataFrame(rows, columns=data.COLUMNS).to_csv(cfg["metadata"], index=False)
+    df = pd.DataFrame(rows, columns=data.COLUMNS)
+    df.to_csv(cfg["metadata"], index=False)
+    data.save_cut_log(cfg, dict(zip(df["clip_id"], data.sources(df))))
     return len(rows)
 
 

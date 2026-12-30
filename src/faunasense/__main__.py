@@ -2,7 +2,9 @@
 import argparse
 import json
 import subprocess
+import tempfile
 from datetime import datetime
+from pathlib import Path
 
 import joblib
 import numpy as np
@@ -37,18 +39,22 @@ def _must_pass(cfg, need_clips=True):
 
 
 def cmd_cut(cfg, args):
-    from pathlib import Path
     df, made = _must_pass(cfg, need_clips=False), 0
-    for r in df.itertuples():
+    log = data.cut_log(cfg)
+    for r, wanted in zip(df.itertuples(), data.sources(df)):
         out = cfg["clips_dir"] / f"{r.clip_id}.mp4"
-        if out.exists() and not args.force:
+        if out.exists() and log.get(r.clip_id) == wanted and not args.force:
             continue
         source = Path("data/raw") / r.source_file
         if not source.exists():
             raise SystemExit(f"{source} not found (needed for {r.clip_id})")
         media.cut(source, float(r.start_s), float(r.end_s), out)
+        log[r.clip_id] = wanted
+        data.save_cut_log(cfg, log)
         made += 1
-    print(f"{made} clips cut, {len(df) - made} already there")
+    print(f"{made} clips cut, {len(df) - made} already up to date")
+    if made:
+        print("Now run 'features'.")
 
 
 def cmd_features(cfg, args):
@@ -125,7 +131,13 @@ def cmd_train(cfg, args):
 
 def predict_clip(bundle, path):
     cfg, labels = bundle["cfg"], bundle["labels"]
-    a, v = features.clip_features(path, cfg)
+    length = media.seconds(path)
+    if round(length) > data.MAX_SECONDS:
+        raise RuntimeError(f"it is {length:.0f} seconds long")
+    with tempfile.TemporaryDirectory() as tmp:
+        clip = Path(tmp) / "clip.mp4"
+        media.cut(path, 0, data.MAX_SECONDS, clip)       # same size and frame rate as the training clips
+        a, v = features.clip_features(clip, cfg)
     P = models.predict_all(bundle["models"], a[None], v[None], labels)
     p = P[cfg["primary_fusion"]][0]
     return {"label": labels[int(p.argmax())] if p.max() >= cfg["abstain_below"] else "insufficient evidence",

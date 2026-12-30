@@ -1,7 +1,12 @@
+import tracemalloc
+from types import SimpleNamespace
+
+import cv2
 import numpy as np
 import pandas as pd
 import pytest
 
+from faunasense import __main__ as cli
 from faunasense import config, data, demo, features, media, models
 
 
@@ -81,3 +86,73 @@ def test_pose_vector_handles_missing_dog():
 def test_agreement(ready):
     n, same, kappa, diff = data.agreement(ready[1])
     assert n == len(ready[1]) and 0 < kappa < 1 and len(diff)
+
+
+def moving_video(path, seconds, speed, fps=25):
+    """A patterned block moving at a constant speed (pixels per second), turning back at the edges."""
+    rng = np.random.default_rng(0)
+    wall = cv2.resize(rng.integers(60, 200, (12, 16, 3), dtype=np.uint8), (320, 240), interpolation=cv2.INTER_CUBIC)
+    block = cv2.resize(rng.integers(0, 255, (6, 9, 3), dtype=np.uint8), (100, 64), interpolation=cv2.INTER_CUBIC)
+    out = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"), fps, (320, 240))
+    for i in range(int(seconds * fps)):
+        d = speed * i / fps % 400
+        x = int(10 + (d if d < 200 else 400 - d))
+        frame = wall.copy()
+        frame[90:154, x:x + 100] = block
+        out.write(frame)
+    out.release()
+    return path
+
+
+def test_movement_score_does_not_depend_on_clip_length(tmp_path):
+    def score(seconds, speed):
+        clip = moving_video(tmp_path / f"{seconds}_{speed}.mp4", seconds, speed)
+        return features.video_basic(media.read_pairs(clip, 16, 0.08))[0]
+    slow, slow_long, fast, fast_long = score(2, 25), score(14, 25), score(2, 100), score(14, 100)
+    assert slow_long == pytest.approx(slow, rel=0.25) and fast_long == pytest.approx(fast, rel=0.25)
+    assert max(slow, slow_long) < 0.5 * min(fast, fast_long)
+
+
+def test_reading_a_long_video_keeps_only_a_few_frames_in_memory(tmp_path):
+    clip = moving_video(tmp_path / "long.mp4", 20, 50)       # all 500 frames together would need 115 MB
+    tracemalloc.start()
+    frames = media.read_frames(clip, 4)
+    peak = tracemalloc.get_traced_memory()[1]
+    tracemalloc.stop()
+    assert len(frames) == 4 and frames[0].shape == (240, 320, 3) and peak < 10e6
+
+
+def test_changed_clip_times_are_cut_again(ready, tmp_path, monkeypatch, capsys):
+    cfg, df = ready
+    raw, args = tmp_path / "data" / "raw", SimpleNamespace(force=False)
+    raw.mkdir(parents=True)
+    (raw / "v.mp4").write_bytes((cfg["clips_dir"] / "C0001.mp4").read_bytes())
+    monkeypatch.chdir(tmp_path)
+    mine = dict(cfg, metadata=tmp_path / "clips.csv", clips_dir=tmp_path / "clips", features_dir=tmp_path / "f")
+
+    def table(end):
+        one = df.iloc[:1].assign(source_file="v.mp4", start_s="0", end_s=end)
+        one.to_csv(mine["metadata"], index=False)
+        return one
+
+    one = table("1.8")
+    cli.cmd_cut(mine, args)
+    features.build(one, mine)
+    features.load(one, mine)
+    cli.cmd_cut(mine, args)
+    assert "0 clips cut, 1 already up to date" in capsys.readouterr().out
+
+    one = table("0.9")                                       # a student corrects the end time
+    assert any("do not match the times" in e for e in data.check(one, mine)[0])
+    with pytest.raises(SystemExit, match="changed after their features"):
+        features.load(one, mine)
+    cli.cmd_cut(mine, args)
+    assert data.check(one, mine)[0] == []
+    assert len(media.read_audio(mine["clips_dir"] / "C0001.mp4", 16000)) / 16000 < 1.2
+
+
+def test_app_refuses_a_long_video(ready, tmp_path):
+    cfg, _ = ready
+    long = moving_video(tmp_path / "long.mp4", 20, 50)
+    with pytest.raises(RuntimeError, match="20 seconds long"):
+        cli.predict_clip({"cfg": cfg, "labels": cfg["labels"], "models": None}, long)
