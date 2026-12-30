@@ -1,0 +1,4 @@
+# Optional, large download. Needed only for the "pretrained" features.
+torch
+transformers
+ultralytics

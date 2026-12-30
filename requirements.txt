@@ -1,0 +1,12 @@
+numpy
+pandas
+scikit-learn>=1.5,<1.14
+librosa
+soundfile
+opencv-python-headless
+imageio-ffmpeg
+pyyaml
+joblib
+matplotlib
+streamlit
+pytest

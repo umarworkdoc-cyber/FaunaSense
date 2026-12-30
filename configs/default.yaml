@@ -1,0 +1,21 @@
+# Every experiment setting lives here. Change this file, not the code.
+labels: [play, alert, attention, food, rest]   # "unclear" is allowed in clips.csv but never trained on
+metadata: data/metadata/clips.csv
+clips_dir: data/clips
+features_dir: data/features
+runs_dir: runs
+
+audio_features: basic      # basic (laptop, no GPU) | ast (pretrained, Colab recommended)
+video_features: basic      # basic (laptop, no GPU) | pose (needs models/dog-pose.pt)
+frames_per_clip: 16
+sample_rate: 16000
+ast_model: MIT/ast-finetuned-audioset-10-10-0.4593
+pose_weights: models/dog-pose.pt
+
+# Chosen BEFORE seeing results. Do not switch to whichever scores best.
+primary_fusion: fusion_late   # fusion_late | fusion_early
+seed: 42
+C_grid: [0.01, 0.1, 1.0]
+abstain_below: 0.45           # confidence below this is shown as "insufficient evidence"
+bootstrap: 2000
+min_dogs_per_label: 3
