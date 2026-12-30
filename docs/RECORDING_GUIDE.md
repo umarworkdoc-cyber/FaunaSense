@@ -23,4 +23,4 @@
 
 Example row: `C0001,D01,D01S01,D01_S01_01.mp4,12.5,18.0,play,play,L01,2027-01-20,phoneA,CF01,good,`
 
-Then run `python -m faunasense cut`. Cutting also removes the phone's location data from the clip.
+Then run `python -m faunasense cut`. If you change a time in `clips.csv` later, run `cut` and `features` again; `cut` redoes only the changed clips. Cutting also removes the phone's location data from the clip.

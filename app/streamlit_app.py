@@ -9,7 +9,7 @@ import matplotlib.pyplot as plt
 import pandas as pd
 import streamlit as st
 
-from faunasense import media
+from faunasense import data, media
 from faunasense.__main__ import predict_clip
 
 st.set_page_config(page_title="FaunaSense", page_icon="🐕")
@@ -38,7 +38,8 @@ if up:
                 sound = media.read_audio(video, 16000)
                 frames = media.read_frames(video, 4)
         except RuntimeError as e:
-            st.error(f"This video could not be read. It needs both picture and sound. ({e})")
+            st.error(f"This video cannot be used. It needs picture and sound, and a length of {data.MIN_SECONDS}-"
+                     f"{data.MAX_SECONDS} seconds. Problem: {e}")
             st.stop()
     st.subheader(result["label"].capitalize())
     st.write(f"Highest score: {result['confidence']:.0%}")
