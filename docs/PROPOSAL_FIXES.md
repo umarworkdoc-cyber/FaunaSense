@@ -16,10 +16,12 @@ Also change "held-out test set" in 3.4, 8.5 and 11.3 so that it matches.
 **4. Sections 6.3 and 7.4, unclear.** Add:
 > "Unclear" is an annotation outcome, not a trained class. Unclear clips are counted and reported but excluded from training. At prediction time, the system returns "insufficient evidence" when its confidence is below a limit fixed in advance.
 
-**5. Section 2.2, closest earlier work.** Add after reading both:
-> Tran (2025) combined pretrained audio and video encoders to classify dog emotions from a small set of online videos. Yaghoubi and Haselbeck (2026) studied uncertainty-aware fusion of two audio representations and tested on unseen dogs, but did not use video. FaunaSense differs by using observable contexts instead of emotion labels, consent-based local recordings, and testing on unseen dogs.
+**5. Section 2.2, closest earlier work.** Add:
+> The closest earlier studies each cover part of this idea. Tran (2025) combined pretrained audio and video encoders to recognise dog social signals in YouTube videos labelled by animal experts. Baek et al. (2026) built CREMD, 923 clips made from online videos, to study how sound and background change the way people label dog emotions; their findings about sound were inconclusive. Yaghoubi and Haselbeck (2026) classified barks from ten dogs into three contexts by combining two forms of the same sound, without video. They tested on two dogs not used in training, and simply joining the two forms scored lower than the better one alone, so an improvement from fusion cannot be assumed.
+>
+> FaunaSense brings these ideas together in one small study: it combines sound and video, uses observable contexts instead of emotion labels, collects its own recordings with owner permission, and tests on each dog in turn while training only on the others.
 
-Open the full Tran thesis first. We have read only its abstract, which does not state how the data was split. If it also tested on unseen dogs, change the last sentence.
+The Tran sentence comes from search extracts of the abstract. Open the thesis and check it before submitting. We do not know how Tran split the data, so the text does not claim that testing on unseen dogs is a difference from Tran.
 
 **6. Section 10.1, plan.** Start owner contact in week 1 and record in weeks 4-7. Add:
 > Minimum acceptable dataset: 8 dogs and 200 usable clips in three contexts (play, alert, attention-seeking). If this is not reached by week 7, the study continues with three contexts.
