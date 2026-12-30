@@ -1,0 +1,18 @@
+# SYNTHETIC data only. It proves the code runs; its scores mean nothing.
+labels: [play, alert, attention, food, rest]
+metadata: data/demo/clips.csv
+clips_dir: data/demo/clips
+features_dir: data/demo/features
+runs_dir: runs/demo
+audio_features: basic
+video_features: basic
+frames_per_clip: 8
+motion_gap_s: 0.08
+sample_rate: 16000
+primary_fusion: fusion_late
+seed: 42
+C_grid: [0.1, 1.0]
+abstain_below: 0.45
+bootstrap: 300
+min_dogs_per_label: 3
+synthetic: true

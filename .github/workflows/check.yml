@@ -1,0 +1,21 @@
+name: check
+on:
+  push:
+    branches: [main]
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: No private recordings in the repository
+        run: |
+          if git ls-files | grep -iE '\.(mp4|mov|avi|mkv|wav|mp3|m4a)$|^data/(raw|clips|consent|demo)/' | grep -v '\.gitkeep$'; then
+            echo "Private files found"; exit 1
+          fi
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -r requirements.txt -e .
+      - run: python -m pytest -q
