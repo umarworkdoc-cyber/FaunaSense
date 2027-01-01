@@ -63,8 +63,12 @@ def _pick(path, wanted):
         if not cap.grab():
             break
         if i in need:
-            got[i] = cv2.cvtColor(cap.retrieve()[1], cv2.COLOR_BGR2RGB)
+            ok, frame = cap.retrieve()
+            if ok:
+                got[i] = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
     cap.release()
+    if len(got) < len(need):
+        raise RuntimeError(f"{path} has damaged pictures")
     return [got[int(i)] for i in wanted]
 
 

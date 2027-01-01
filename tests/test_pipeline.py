@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 
 from faunasense import __main__ as cli
-from faunasense import data, features, media, models
+from faunasense import data, features, media, models, predict
 
 
 def test_demo_table_is_valid(ready):
@@ -144,4 +144,4 @@ def test_app_refuses_a_long_video(ready, tmp_path):
     cfg, _ = ready
     long = moving_video(tmp_path / "long.mp4", 20, 50)
     with pytest.raises(RuntimeError, match="20 seconds long"):
-        cli.predict_clip({"cfg": cfg, "labels": cfg["labels"], "models": None}, long)
+        predict.predict_clip({"cfg": cfg, "labels": cfg["labels"], "models": None}, long)

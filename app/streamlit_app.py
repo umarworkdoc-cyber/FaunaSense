@@ -12,7 +12,7 @@ import pandas as pd
 import streamlit as st
 
 from faunasense import data, media, wording
-from faunasense.__main__ import predict_clip
+from faunasense.predict import predict_clip
 
 REAL, FAKE = Path("runs/app_model.joblib"), Path("runs/demo/app_model.joblib")
 SAMPLES = Path("data/demo")
