@@ -36,9 +36,9 @@ def fit(X, y, dogs, cfg):
 
 
 def proba(model, X, labels):
+    """Probabilities in the order of labels. A label missing from training gets 0."""
     out = np.zeros((len(X), len(labels)))
-    for j, c in enumerate(model.classes_):
-        out[:, labels.index(c)] = model.predict_proba(X)[:, j]
+    out[:, [labels.index(c) for c in model.classes_]] = model.predict_proba(X)
     return out
 
 

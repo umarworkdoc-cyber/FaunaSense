@@ -4,6 +4,8 @@ basic : hand-made features, works on any laptop.
 ast   : pretrained Audio Spectrogram Transformer (needs requirements-pretrained.txt).
 pose  : dog keypoints from a YOLO model you train in Colab (models/dog-pose.pt).
 """
+import json
+import warnings
 from functools import lru_cache
 from pathlib import Path
 
@@ -11,7 +13,7 @@ import cv2
 import librosa
 import numpy as np
 
-from . import data, media
+from . import data, media, wording
 
 
 def _stats(m):
@@ -69,14 +71,12 @@ def pose_vector(keypoints, boxes):
     rel = (kp[..., :2] - bx[:, None, :2]) / np.maximum(size[:, None, :], 1)
     rel = np.where(kp[..., 2:3] > 0.3, rel, np.nan)
     speed = np.abs(rel[1::2] - rel[0::2])
-    with np.errstate(all="ignore"):
-        import warnings
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore")
-            for block in (np.nanmean(rel, 0), np.nanstd(rel, 0), np.nanmean(speed, 0)):
-                out.append(np.nan_to_num(block).ravel())
-            ratio = size[:, 0] / np.maximum(size[:, 1], 1)
-            out.append(np.nan_to_num([np.nanmean(ratio), np.nanstd(ratio)]))
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", RuntimeWarning)      # a body point that is never seen has no average
+        for block in (np.nanmean(rel, 0), np.nanstd(rel, 0), np.nanmean(speed, 0)):
+            out.append(np.nan_to_num(block).ravel())
+        ratio = size[:, 0] / np.maximum(size[:, 1], 1)
+        out.append(np.nan_to_num([np.nanmean(ratio), np.nanstd(ratio)]))
     return np.concatenate(out).astype("float32")
 
 
@@ -132,18 +132,33 @@ def feature_file(cfg):
     return cfg["features_dir"] / f"{cfg['audio_features']}_{cfg['video_features']}.npz"
 
 
+def _settings(cfg):
+    """The settings that change the features, as text."""
+    keys = ["audio_features", "video_features", "frames_per_clip", "motion_gap_s", "sample_rate"]
+    keys += ["ast_model"] if cfg["audio_features"] == "ast" else []
+    keys += ["pose_weights"] if cfg["video_features"] == "pose" else []
+    return json.dumps({key: cfg[key] for key in keys})
+
+
 def build(df, cfg):
-    audio, video = [], []
+    """Make and save the features of every clip. Stops with a list if some clips cannot be used."""
+    audio, video, bad = [], [], []
     for i, clip in enumerate(df["clip_id"], 1):
-        a, v = clip_features(cfg["clips_dir"] / f"{clip}.mp4", cfg)
-        audio.append(a)
-        video.append(v)
+        try:
+            a, v = clip_features(cfg["clips_dir"] / f"{clip}.mp4", cfg)
+            audio.append(a)
+            video.append(v)
+        except RuntimeError as error:
+            bad.append(f"{clip}: {wording.explain_problem(error)[0]} ({error})")
         if i % 25 == 0 or i == len(df):
             print(f"  {i}/{len(df)} clips")
+    if bad:
+        raise SystemExit("These clips cannot be used:\n- " + "\n- ".join(bad) +
+                         "\nFix them, or write 'poor' in their quality column in clips.csv to leave them out.")
     out = feature_file(cfg)
     out.parent.mkdir(parents=True, exist_ok=True)
     np.savez(out, clip_id=df["clip_id"].to_numpy(dtype=str), source=data.sources(df).to_numpy(dtype=str),
-             audio=np.array(audio), video=np.array(video))
+             settings=_settings(cfg), audio=np.array(audio), video=np.array(video))
     return out
 
 
@@ -157,6 +172,8 @@ def load(df, cfg):
     if missing:
         raise SystemExit(f"{len(missing)} clips have no features (e.g. {missing[0]}). Run 'features' again.")
     rows = [index[c] for c in df["clip_id"]]
-    if "source" not in z or (z["source"][rows] != data.sources(df).to_numpy(dtype=str)).any():
+    if "settings" not in z or str(z["settings"]) != _settings(cfg):
+        raise SystemExit("The feature settings changed after the features were made. Run 'features' again.")
+    if (z["source"][rows] != data.sources(df).to_numpy(dtype=str)).any():
         raise SystemExit("Some clips changed after their features were made. Run 'features' again.")
     return z["audio"][rows], z["video"][rows]

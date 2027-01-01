@@ -1,0 +1,15 @@
+# Look of the app. Streamlit reads this file by itself. Light or dark follows the computer's setting.
+[theme.light]
+primaryColor = "#13756D"
+
+[theme.dark]
+primaryColor = "#2FB3A6"
+
+[client]
+toolbarMode = "viewer"        # hides the Deploy button: this app is for your own computer
+
+[browser]
+gatherUsageStats = false      # no usage data is sent
+
+[server]
+showEmailPrompt = false       # start straight away, without asking for an email
