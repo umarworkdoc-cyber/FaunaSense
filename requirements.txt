@@ -8,5 +8,5 @@ imageio-ffmpeg
 pyyaml
 joblib
 matplotlib
-streamlit
+streamlit>=1.65
 pytest

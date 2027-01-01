@@ -7,18 +7,7 @@ import pandas as pd
 import pytest
 
 from faunasense import __main__ as cli
-from faunasense import config, data, demo, features, media, models
-
-
-@pytest.fixture(scope="session")
-def ready(tmp_path_factory):
-    root = tmp_path_factory.mktemp("demo")
-    cfg = config.load("configs/demo.yaml")
-    cfg.update(metadata=root / "clips.csv", clips_dir=root / "clips", features_dir=root / "f", bootstrap=50)
-    demo.make(cfg, dogs=4, per_label=2)
-    df = data.read(cfg)
-    features.build(df, cfg)
-    return cfg, df
+from faunasense import data, features, media, models
 
 
 def test_demo_table_is_valid(ready):
